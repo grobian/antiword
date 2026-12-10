@@ -560,6 +560,10 @@ vSet2SummaryInfo(FILE *pFile, int iWordVersion, const UCHAR *aucHeader)
 			break;
 		}
 		tLen = (size_t)ucGetByte(tStart, aucBuffer);
+		if (tStart + 1 + tLen > tSumdInfoLen) {
+			/* The string does not fit in the block */
+			break;
+		}
 		if (tLen != 0) {
 			NO_DBG_DEC(tCounter);
 			NO_DBG_STRN(aucBuffer + tStart + 1, tLen);
@@ -595,7 +599,7 @@ vSet2SummaryInfo(FILE *pFile, int iWordVersion, const UCHAR *aucHeader)
 	DBG_HEX(ulBeginDocpInfo);
 	tDocpInfoLen = (size_t)usGetWord(0x116, aucHeader); /* cbDop */
 	DBG_DEC(tDocpInfoLen);
-	if (tDocpInfoLen < 12) {
+	if (tDocpInfoLen < 28) {
 		return;
 	}
 
