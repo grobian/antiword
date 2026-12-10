@@ -14,15 +14,26 @@
 
 /*
  * iGet2InfoLength - the length of the information for WinWord 1/2 files
+ *
+ * iEnd is the index, counted like iByteNbr, of the first byte after the
+ * grpprl. Returns 0 when the bytes that give the length, or the information
+ * itself, do not end inside the grpprl.
  */
 static int
-iGet2InfoLength(int iByteNbr, const UCHAR *aucGrpprl)
+iGet2InfoLength(int iByteNbr, const UCHAR *aucGrpprl, int iEnd)
 {
-	int	iTmp, iDel, iAdd;
+	int	iTmp, iDel, iAdd, iLen;
 
+	if (iByteNbr + 1 > iEnd) {
+		return 0;
+	}
 	switch (ucGetByte(iByteNbr, aucGrpprl)) {
 	case   3: case  15: case  78: case 152: case 154: case 155:
-		return 2 + (int)ucGetByte(iByteNbr + 1, aucGrpprl);
+		if (iByteNbr + 2 > iEnd) {
+			return 0;
+		}
+		iLen = 2 + (int)ucGetByte(iByteNbr + 1, aucGrpprl);
+		break;
 	case  16: case  17: case  18: case  19: case  21: case  22: case  26:
 	case  27: case  28: case  30: case  31: case  32: case  33: case  34:
 	case  35: case  36: case  38: case  39: case  40: case  41: case  42:
@@ -32,27 +43,47 @@ iGet2InfoLength(int iByteNbr, const UCHAR *aucGrpprl)
 	case 129: case 130: case 131: case 132: case 135: case 136: case 139:
 	case 140: case 141: case 142: case 143: case 144: case 145: case 146:
 	case 147: case 148: case 153: case 159: case 161: case 162:
-		return 1 + 2;
+		iLen = 1 + 2;
+		break;
 	case  23:
+		if (iByteNbr + 2 > iEnd) {
+			return 0;
+		}
 		iTmp = (int)ucGetByte(iByteNbr + 1, aucGrpprl);
 		if (iTmp == 255) {
+			if (iByteNbr + 3 > iEnd) {
+				return 0;
+			}
 			iDel = (int)ucGetByte(iByteNbr + 2, aucGrpprl);
+			if (iByteNbr + 4 + iDel * 4 > iEnd) {
+				return 0;
+			}
 			iAdd = (int)ucGetByte(
 					iByteNbr + 3 + iDel * 4, aucGrpprl);
 			iTmp = 2 + iDel * 4 + iAdd * 3;
 		}
-		return 2 + iTmp;
+		iLen = 2 + iTmp;
+		break;
 	case  70:
-		return 1 + 3;
+		iLen = 1 + 3;
+		break;
 	case  95:
-		return 1 + 13;
+		iLen = 1 + 13;
+		break;
 	case 157: case 163:
-		return 1 + 5;
+		iLen = 1 + 5;
+		break;
 	case 158: case 160: case 164:
-		return 1 + 4;
+		iLen = 1 + 4;
+		break;
 	default:
-		return 1 + 1;
+		iLen = 1 + 1;
+		break;
 	}
+	if (iByteNbr + iLen > iEnd) {
+		return 0;
+	}
+	return iLen;
 } /* end of iGet2InfoLength */
 
 /*
@@ -110,6 +141,11 @@ vGet2SectionInfo(const UCHAR *aucGrpprl, size_t tBytes,
 
 	iFodoOff = 0;
 	while (tBytes >= (size_t)iFodoOff + 1) {
+		iInfoLen = iGet2InfoLength(iFodoOff, aucGrpprl, (int)tBytes);
+		if (iInfoLen <= 0) {
+			/* The information does not end inside the section */
+			break;
+		}
 		switch (ucGetByte(iFodoOff, aucGrpprl)) {
 		case 117:	/* bkc */
 			ucTmp = ucGetByte(iFodoOff + 1, aucGrpprl);
@@ -127,8 +163,6 @@ vGet2SectionInfo(const UCHAR *aucGrpprl, size_t tBytes,
 		default:
 			break;
 		}
-		iInfoLen = iGet2InfoLength(iFodoOff, aucGrpprl);
-		fail(iInfoLen <= 0);
 		iFodoOff += iInfoLen;
 	}
 } /* end of vGet2SectionInfo */
@@ -269,7 +303,7 @@ row_info_enum
 eGet2RowInfo(int iFodo,
 	const UCHAR *aucGrpprl, int iBytes, row_block_type *pRow)
 {
-	int	iFodoOff, iInfoLen;
+	int	iFodoOff, iInfoLen, iOpLen;
 	int	iIndex, iSize, iCol;
 	int	iPosCurr, iPosPrev;
 	USHORT	usTmp;
@@ -284,6 +318,12 @@ eGet2RowInfo(int iFodo,
 	bFound25_1 = FALSE;
 	bFound154 = FALSE;
 	while (iBytes >= iFodoOff + 1) {
+		iOpLen = iGet2InfoLength(iFodo + iFodoOff, aucGrpprl,
+					iFodo + iBytes);
+		if (iOpLen <= 0) {
+			/* The information does not end inside the record */
+			break;
+		}
 		iInfoLen = 0;
 		switch (ucGetByte(iFodo + iFodoOff, aucGrpprl)) {
 		case  24:	/* fIntable */
@@ -392,7 +432,7 @@ eGet2RowInfo(int iFodo,
 			}
 			iCol = (int)ucGetByte(iFodo + iFodoOff + 3, aucGrpprl);
 			if (iCol < 1 ||
-			    iBytes < iFodoOff + 3 + (iCol + 1) * 2) {
+			    iBytes < iFodoOff + 4 + (iCol + 1) * 2) {
 				DBG_DEC(iCol);
 				DBG_DEC(iBytes);
 				DBG_DEC(iFodoOff);
@@ -422,9 +462,7 @@ eGet2RowInfo(int iFodo,
 			break;
 		}
 		if (iInfoLen <= 0) {
-			iInfoLen =
-				iGet2InfoLength(iFodo + iFodoOff, aucGrpprl);
-			fail(iInfoLen <= 0);
+			iInfoLen = iOpLen;
 		}
 		iFodoOff += iInfoLen;
 	}
@@ -451,7 +489,7 @@ void
 vGet2StyleInfo(int iFodo,
 	const UCHAR *aucGrpprl, int iBytes, style_block_type *pStyle)
 {
-	int	iFodoOff, iInfoLen;
+	int	iFodoOff, iInfoLen, iOpLen;
 	int	iTmp, iDel, iAdd;
 	short	sTmp;
 	UCHAR	ucTmp;
@@ -462,6 +500,12 @@ vGet2StyleInfo(int iFodo,
 
 	iFodoOff = 0;
 	while (iBytes >= iFodoOff + 1) {
+		iOpLen = iGet2InfoLength(iFodo + iFodoOff, aucGrpprl,
+					iFodo + iBytes);
+		if (iOpLen <= 0) {
+			/* The information does not end inside the record */
+			break;
+		}
 		iInfoLen = 0;
 		switch (ucGetByte(iFodo + iFodoOff, aucGrpprl)) {
 		case   2:	/* istd */
@@ -544,9 +588,7 @@ vGet2StyleInfo(int iFodo,
 			break;
 		}
 		if (iInfoLen <= 0) {
-			iInfoLen =
-				iGet2InfoLength(iFodo + iFodoOff, aucGrpprl);
-			fail(iInfoLen <= 0);
+			iInfoLen = iOpLen;
 		}
 		iFodoOff += iInfoLen;
 	}
@@ -641,6 +683,10 @@ vGet2PapInfo(FILE *pFile, const UCHAR *aucHeader)
 			}
 
 			iLen = 2 * (int)ucGetByte(iFodo, aucFpage);
+			if (iFodo + iLen > BIG_BLOCK_SIZE) {
+				/* The record does not end inside the page */
+				continue;
+			}
 
 			ucStc = ucGetByte(iFodo + 1, aucFpage);
 			usIstd = usStc2istd(ucStc);
@@ -1029,6 +1075,11 @@ vGet2ChrInfo(FILE *pFile, int iWordVersion, const UCHAR *aucHeader)
 				(iRun + 1) * 4 + iIndex2, aucFpage);
 
 			tChrLen = (size_t)ucGetByte(iFodo, aucFpage);
+			if (iFodo != 0 &&
+			    (size_t)iFodo + 1 + tChrLen > BIG_BLOCK_SIZE) {
+				/* The record does not end inside the page */
+				iFodo = 0;
+			}
 
 			usIstd = usGetIstd(ulFileOffset);
 			vFillFontFromStylesheet(usIstd, &tFont);
