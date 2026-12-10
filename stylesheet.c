@@ -14,6 +14,9 @@
 #define SGC_PAP		1
 #define SGC_CHP		2
 
+/* The STSHI header words read below end at offset 16 */
+#define STSHI_MIN_LEN	16
+
 /* Variables needed to describe the stylesheet list */
 static style_block_type	*atStyleInfo = NULL;
 static font_block_type	*atFontInfo = NULL;
@@ -441,6 +444,12 @@ vGet6Stylesheet(FILE *pFile, ULONG ulStartBlock,
 	}
 	NO_DBG_PRINT_BLOCK(aucBuffer, tStshInfoLen);
 
+	if (tStshInfoLen < STSHI_MIN_LEN) {
+		/* Too short to hold the STSHI header read below */
+		werr(0, "The stylesheet information is too small");
+		aucBuffer = xfree(aucBuffer);
+		return;
+	}
 	tStdCount = (size_t)usGetWord(2, aucBuffer);
 	NO_DBG_DEC(tStdCount);
 	tStdBaseInFile = (size_t)usGetWord(4, aucBuffer);
@@ -458,8 +467,16 @@ vGet6Stylesheet(FILE *pFile, ULONG ulStartBlock,
 		     iIndex < (int)tStdCount;
 		     iIndex++, tOffset += 2 + tStdLen) {
 			NO_DBG_DEC(tOffset);
+			if (tOffset + 2 > tStshInfoLen) {
+				/* The STD length is outside the stylesheet */
+				break;
+			}
 			tStdLen = (size_t)usGetWord(tOffset, aucBuffer);
 			NO_DBG_DEC(tStdLen);
+			if (tStdLen > tStshInfoLen - tOffset - 2) {
+				/* The STD record is not inside the stylesheet */
+				break;
+			}
 			if (abFilled[iIndex]) {
 				/* This record has already been filled */
 				continue;
@@ -471,6 +488,10 @@ vGet6Stylesheet(FILE *pFile, ULONG ulStartBlock,
 				vGetDefaultStyle(pStyle);
 				vGetDefaultFont(pFont, usFtcStandardChpStsh);
 				abFilled[iIndex] = TRUE;
+				continue;
+			}
+			if (tStdLen < 6 || tStdBaseInFile + 1 > tStdLen) {
+				/* Too small to hold the STD base and the name */
 				continue;
 			}
 			usTmp = usGetWord(tOffset + 4, aucBuffer);
@@ -546,6 +567,10 @@ vGet6Stylesheet(FILE *pFile, ULONG ulStartBlock,
 					tPos++;
 				}
 				NO_DBG_DEC(tPos);
+				if (tPos >= tStdLen) {
+					/* No room for another UPX length */
+					continue;
+				}
 				tUpxLen = (size_t)usGetWord(
 						tOffset + tPos, aucBuffer);
 				NO_DBG_DEC(tUpxLen);
@@ -642,6 +667,12 @@ vGet8Stylesheet(FILE *pFile, const pps_info_type *pPPS,
 	}
 	NO_DBG_PRINT_BLOCK(aucBuffer, tStshInfoLen);
 
+	if (tStshInfoLen < STSHI_MIN_LEN) {
+		/* Too short to hold the STSHI header read below */
+		werr(0, "The stylesheet information is too small");
+		aucBuffer = xfree(aucBuffer);
+		return;
+	}
 	tStdCount = (size_t)usGetWord(2, aucBuffer);
 	NO_DBG_DEC(tStdCount);
 	tStdBaseInFile = (size_t)usGetWord(4, aucBuffer);
@@ -659,8 +690,16 @@ vGet8Stylesheet(FILE *pFile, const pps_info_type *pPPS,
 		     iIndex < (int)tStdCount;
 		     iIndex++, tOffset += 2 + tStdLen) {
 			NO_DBG_DEC(tOffset);
+			if (tOffset + 2 > tStshInfoLen) {
+				/* The STD length is outside the stylesheet */
+				break;
+			}
 			tStdLen = (size_t)usGetWord(tOffset, aucBuffer);
 			NO_DBG_DEC(tStdLen);
+			if (tStdLen > tStshInfoLen - tOffset - 2) {
+				/* The STD record is not inside the stylesheet */
+				break;
+			}
 			if (abFilled[iIndex]) {
 				/* This record has already been filled */
 				continue;
@@ -672,6 +711,10 @@ vGet8Stylesheet(FILE *pFile, const pps_info_type *pPPS,
 				vGetDefaultStyle(pStyle);
 				vGetDefaultFont(pFont, usFtcStandardChpStsh);
 				abFilled[iIndex] = TRUE;
+				continue;
+			}
+			if (tStdLen < 6 || tStdBaseInFile + 2 > tStdLen) {
+				/* Too small to hold the STD base and the name */
 				continue;
 			}
 			usTmp = usGetWord(tOffset + 4, aucBuffer);
@@ -749,6 +792,10 @@ vGet8Stylesheet(FILE *pFile, const pps_info_type *pPPS,
 					tPos++;
 				}
 				NO_DBG_DEC(tPos);
+				if (tPos >= tStdLen) {
+					/* No room for another UPX length */
+					continue;
+				}
 				tUpxLen = (size_t)usGetWord(
 						tOffset + tPos, aucBuffer);
 				NO_DBG_DEC(tUpxLen);
