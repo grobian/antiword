@@ -239,19 +239,30 @@ vGet2Stylesheet(FILE *pFile, int iWordVersion, const UCHAR *aucHeader)
 	}
 	NO_DBG_PRINT_BLOCK(aucBuffer, tStshInfoLen);
 
-	fail(2 > tStshInfoLen);
+	/* Real bounds: fail() is compiled out by NDEBUG */
+	if (tStshInfoLen < 2 + 2) {
+		aucBuffer = xfree(aucBuffer);
+		return;
+	}
 	iStd = (int)usGetWord(0, aucBuffer);
-
-	fail(2 + 2 > tStshInfoLen);
 	tName = (size_t)usGetWord(2, aucBuffer);
 
-	fail(2 + tName + 2 > tStshInfoLen);
+	if (2 + tName + 2 > tStshInfoLen) {
+		aucBuffer = xfree(aucBuffer);
+		return;
+	}
 	tChpx = (size_t)usGetWord(2 + tName, aucBuffer);
 
-	fail(2 + tName + tChpx + 2 > tStshInfoLen);
+	if (2 + tName + tChpx + 2 > tStshInfoLen) {
+		aucBuffer = xfree(aucBuffer);
+		return;
+	}
 	tPapx = (size_t)usGetWord(2 + tName + tChpx, aucBuffer);
 
-	fail(2 + tName + tChpx + tPapx + 2 > tStshInfoLen);
+	if (2 + tName + tChpx + tPapx + 2 > tStshInfoLen) {
+		aucBuffer = xfree(aucBuffer);
+		return;
+	}
 	tStdCount = (size_t)usGetWord(2 + tName + tChpx + tPapx, aucBuffer);
 
 	NO_DBG_HEX(tStdCount);
@@ -270,13 +281,25 @@ vGet2Stylesheet(FILE *pFile, int iWordVersion, const UCHAR *aucHeader)
 		for (iIndex = 0; iIndex < (int)tStdCount; iIndex++) {
 			pStyle = &atStyleInfo[iIndex];
 			pFont = &atFontInfo[iIndex];
-			iSt = (int)ucGetByte(iStIndex, aucBuffer);
-			iChpx = (int)ucGetByte(iChpxIndex, aucBuffer);
-			iPapx = (int)ucGetByte(iPapxIndex, aucBuffer);
+			if ((size_t)iStIndex >= tStshInfoLen ||
+			    (size_t)iChpxIndex >= tStshInfoLen ||
+			    (size_t)iPapxIndex >= tStshInfoLen) {
+				/* Index outside the STSH: undefined style */
+				iSt = iChpx = iPapx = 0xff;
+			} else {
+				iSt = (int)ucGetByte(iStIndex, aucBuffer);
+				iChpx = (int)ucGetByte(iChpxIndex, aucBuffer);
+				iPapx = (int)ucGetByte(iPapxIndex, aucBuffer);
+			}
 			NO_DBG_HEX(iSt);
 			NO_DBG_HEX(iChpx);
 			NO_DBG_HEX(iPapx);
-			if (iSt == 0xff || tMaxIndex + 1 >= tStshInfoLen) {
+			if (iSt == 0xff || tMaxIndex + 1 >= tStshInfoLen ||
+			    (size_t)iStIndex + 1 + (size_t)iSt > tStshInfoLen ||
+			    (iChpx != 0xff && (size_t)iChpxIndex + 1 +
+				(size_t)iChpx > tStshInfoLen) ||
+			    (iPapx != 0xff && (size_t)iPapxIndex + 1 +
+				(size_t)iPapx > tStshInfoLen)) {
 				/* Undefined style or no information */
 				iStIndex++;
 				iChpxIndex++;
