@@ -116,6 +116,11 @@ bGet6DocumentData(FILE *pFile, ULONG ulStartBlock,
 			iOff++;
 			continue;
 		}
+		if ((size_t)iOff + 2 > tTextInfoLen) {
+			werr(0, "The 'fastsaved' information is damaged");
+			aucBuffer = xfree(aucBuffer);
+			return FALSE;
+		}
 		iLen = (int)usGetWord(iOff, aucBuffer);
 		iOff += 2;
 		if (iType == 1) {
@@ -132,6 +137,13 @@ bGet6DocumentData(FILE *pFile, ULONG ulStartBlock,
 		iOff += 2;
 		iPieces = (iLen - 4) / 12;
 		DBG_DEC(iPieces);
+		if (iPieces > 0 &&
+		    (size_t)iOff + 4 + (size_t)iPieces * 12 > tTextInfoLen) {
+			/* The piece table is larger than the CLX buffer */
+			werr(0, "The 'fastsaved' information is damaged");
+			aucBuffer = xfree(aucBuffer);
+			return FALSE;
+		}
 		for (iIndex = 0; iIndex < iPieces; iIndex++) {
 			ulOffset = ulGetLong(
 				iOff + (iPieces + 1) * 4 + iIndex * 8 + 2,

@@ -125,16 +125,27 @@ bGet6DocumentText(FILE *pFile, BOOL bUsesUnicode, ULONG ulStartBlock,
 			iOff++;
 			continue;
 		}
-		if (iType == 1) {
-			iLen = (int)usGetWord(iOff, aucBuffer);
-			vAdd2PropModList(aucBuffer + iOff);
-			iOff += iLen + 2;
-			continue;
-		}
-		if (iType != 2) {
+		if (iType != 1 && iType != 2) {
 			werr(0, "Unknown type of 'fastsaved' format");
 			aucBuffer = xfree(aucBuffer);
 			return FALSE;
+		}
+		/* Types 1 and 2 both start with a two byte length */
+		if ((size_t)iOff + 2 > tTextInfoLen) {
+			werr(0, "The 'fastsaved' information is damaged");
+			aucBuffer = xfree(aucBuffer);
+			return FALSE;
+		}
+		if (iType == 1) {
+			iLen = (int)usGetWord(iOff, aucBuffer);
+			if ((size_t)iOff + 2 + (size_t)iLen > tTextInfoLen) {
+				werr(0, "The 'fastsaved' information is damaged");
+				aucBuffer = xfree(aucBuffer);
+				return FALSE;
+			}
+			vAdd2PropModList(aucBuffer + iOff);
+			iOff += iLen + 2;
+			continue;
 		}
 		/* Type 2 */
 		iLen = (int)usGetWord(iOff, aucBuffer);
@@ -142,6 +153,13 @@ bGet6DocumentText(FILE *pFile, BOOL bUsesUnicode, ULONG ulStartBlock,
 		iOff += 4;
 		iPieces = (iLen - 4) / 12;
 		DBG_DEC(iPieces);
+		if (iPieces > 0 &&
+		    (size_t)iOff + 4 + (size_t)iPieces * 12 > tTextInfoLen) {
+			/* The piece table is larger than the CLX buffer */
+			werr(0, "The 'fastsaved' information is damaged");
+			aucBuffer = xfree(aucBuffer);
+			return FALSE;
+		}
 		for (iIndex = 0; iIndex < iPieces; iIndex++) {
 			ulTextOffset = ulGetLong(
 				iOff + (iPieces + 1) * 4 + iIndex * 8 + 2,
@@ -235,18 +253,33 @@ bGet8DocumentText(FILE *pFile, const pps_info_type *pPPS,
 			lOff++;
 			continue;
 		}
-		if (iType == 1) {
-			iLen = (int)usGetWord(lOff, aucBuffer);
-			vAdd2PropModList(aucBuffer + lOff);
-			lOff += (long)iLen + 2;
-			continue;
-		}
-		if (iType != 2) {
+		if (iType != 1 && iType != 2) {
 			werr(0, "Unknown type of 'fastsaved' format");
 			aucBuffer = xfree(aucBuffer);
 			return FALSE;
 		}
+		if (iType == 1) {
+			if ((size_t)lOff + 2 > tTextInfoLen) {
+				werr(0, "The 'fastsaved' information is damaged");
+				aucBuffer = xfree(aucBuffer);
+				return FALSE;
+			}
+			iLen = (int)usGetWord(lOff, aucBuffer);
+			if ((size_t)lOff + 2 + (size_t)iLen > tTextInfoLen) {
+				werr(0, "The 'fastsaved' information is damaged");
+				aucBuffer = xfree(aucBuffer);
+				return FALSE;
+			}
+			vAdd2PropModList(aucBuffer + lOff);
+			lOff += (long)iLen + 2;
+			continue;
+		}
 		/* Type 2 */
+		if ((size_t)lOff + 4 > tTextInfoLen) {
+			werr(0, "The 'fastsaved' information is damaged");
+			aucBuffer = xfree(aucBuffer);
+			return FALSE;
+		}
 		ulLen = ulGetLong(lOff, aucBuffer);
 		if (ulLen < 4) {
 			DBG_DEC(ulLen);
@@ -255,6 +288,13 @@ bGet8DocumentText(FILE *pFile, const pps_info_type *pPPS,
 		lOff += 4;
 		lPieces = (long)((ulLen - 4) / 12);
 		DBG_DEC(lPieces);
+		if (lPieces > 0 &&
+		    (size_t)lOff + 4 + (size_t)lPieces * 12 > tTextInfoLen) {
+			/* The piece table is larger than the CLX buffer */
+			werr(0, "The 'fastsaved' information is damaged");
+			aucBuffer = xfree(aucBuffer);
+			return FALSE;
+		}
 		for (lIndex = 0; lIndex < lPieces; lIndex++) {
 			ulTextOffset = ulGetLong(
 				lOff + (lPieces + 1) * 4 + lIndex * 8 + 2,
