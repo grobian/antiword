@@ -10,6 +10,10 @@
 #include <time.h>
 #include "antiword.h"
 
+/* A Word for DOS FKP is 128 bytes: 4 byte fcFirst, 6 byte FODs, 1 byte count */
+#define MAX_FOD_RUNS	20
+#define GRPPRL_LEN	(128 - 4)
+
 
 /*
  * tConvertDosDate - convert DOS date format
@@ -37,7 +41,7 @@ tConvertDosDate(const char *szDosDate)
 		pcTmp++;
 	}
 	/* Get the first separater */
-	if (isalnum(*pcTmp)) {
+	if (*pcTmp == '\0' || isalnum(*pcTmp)) {
 		return (time_t)-1;
 	}
 	pcTmp++;
@@ -53,7 +57,7 @@ tConvertDosDate(const char *szDosDate)
 		pcTmp++;
 	}
 	/* Get the second separater */
-	if (isalnum(*pcTmp)) {
+	if (*pcTmp == '\0' || isalnum(*pcTmp)) {
 		return (time_t)-1;
 	}
 	pcTmp++;
@@ -112,13 +116,19 @@ vGet0DopInfo(FILE *pFile, const UCHAR *aucHeader)
 		/* Read the summary information block */
 		if (bReadBytes(aucBuffer, tLen, ulBeginSumdInfo, pFile)) {
        			usOffset = usGetWord(12, aucBuffer);
-			if (aucBuffer[usOffset] != 0) {
+			if ((size_t)usOffset < tLen &&
+			    aucBuffer[usOffset] != 0 &&
+			    memchr(aucBuffer + usOffset, 0,
+				tLen - usOffset) != NULL) {
 				NO_DBG_STRN(aucBuffer + usOffset, 8);
 				tDocument.tRevisedDate =
 				tConvertDosDate((char *)aucBuffer + usOffset);
 			}
 			usOffset = usGetWord(14, aucBuffer);
-			if (aucBuffer[usOffset] != 0) {
+			if ((size_t)usOffset < tLen &&
+			    aucBuffer[usOffset] != 0 &&
+			    memchr(aucBuffer + usOffset, 0,
+				tLen - usOffset) != NULL) {
 				NO_DBG_STRN(aucBuffer + usOffset, 8);
 				tDocument.tCreateDate =
 				tConvertDosDate((char *)aucBuffer + usOffset);
@@ -256,6 +266,10 @@ vGet0StyleInfo(int iFodo, const UCHAR *aucGrpprl, style_block_type *pStyle)
 	pStyle->usIstdNext = ISTD_NORMAL;
 
 	iBytes = (int)ucGetByte(iFodo, aucGrpprl);
+	if (iFodo + iBytes >= GRPPRL_LEN) {
+		/* Do not read past the end of the 128 byte page */
+		iBytes = GRPPRL_LEN - 1 - iFodo;
+	}
 	if (iBytes < 1) {
 		return;
 	}
@@ -342,6 +356,10 @@ vGet0PapInfo(FILE *pFile, const UCHAR *aucHeader)
 		ulCharPosNext = ulGetLong(0, aucFpage);
 		iRun = (int)ucGetByte(0x7f, aucFpage);
 		NO_DBG_DEC(iRun);
+		if (iRun > MAX_FOD_RUNS) {
+			/* More runs than fit in a 128 byte page */
+			iRun = MAX_FOD_RUNS;
+		}
 		for (iIndex = 0; iIndex < iRun; iIndex++) {
 			iFodo = (int)usGetWord(6 * iIndex + 8, aucFpage);
 			if (iFodo <= 0 || iFodo > 0x79) {
@@ -372,6 +390,10 @@ vGet0FontInfo(int iFodo, const UCHAR *aucGrpprl, font_block_type *pFont)
 	fail(iFodo <= 0 || aucGrpprl == NULL || pFont == NULL);
 
 	iBytes = (int)ucGetByte(iFodo, aucGrpprl);
+	if (iFodo + iBytes >= GRPPRL_LEN) {
+		/* Do not read past the end of the 128 byte page */
+		iBytes = GRPPRL_LEN - 1 - iFodo;
+	}
 	if (iBytes < 2) {
 		return;
 	}
@@ -471,6 +493,10 @@ vGet0ChrInfo(FILE *pFile, const UCHAR *aucHeader)
 		ulCharPosNext = ulGetLong(0, aucFpage);
 		iRun = (int)ucGetByte(0x7f, aucFpage);
 		NO_DBG_DEC(iRun);
+		if (iRun > MAX_FOD_RUNS) {
+			/* More runs than fit in a 128 byte page */
+			iRun = MAX_FOD_RUNS;
+		}
 		for (iIndex = 0; iIndex < iRun; iIndex++) {
 			iFodo = (int)usGetWord(6 * iIndex + 8, aucFpage);
 			if (iFodo <= 0 || iFodo > 0x79) {

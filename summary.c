@@ -88,7 +88,7 @@ tConvertDosDate(const char *szDosDate)
 		pcTmp++;
 	}
 	/* Get the first separater */
-	if (isalnum(*pcTmp)) {
+	if (*pcTmp == '\0' || isalnum(*pcTmp)) {
 		return (time_t)-1;
 	}
 	pcTmp++;
@@ -104,7 +104,7 @@ tConvertDosDate(const char *szDosDate)
 		pcTmp++;
 	}
 	/* Get the second separater */
-	if (isalnum(*pcTmp)) {
+	if (*pcTmp == '\0' || isalnum(*pcTmp)) {
 		return (time_t)-1;
 	}
 	pcTmp++;
@@ -460,22 +460,26 @@ vSet0SummaryInfo(FILE *pFile, const UCHAR *aucHeader)
 		return;
 	}
 	usOffset = usGetWord(0, aucBuffer);
-	if (aucBuffer[usOffset] != 0) {
+	if ((size_t)usOffset < tLen && aucBuffer[usOffset] != 0 &&
+	    memchr(aucBuffer + usOffset, 0, tLen - usOffset) != NULL) {
 		NO_DBG_MSG(aucBuffer + usOffset);
 		szTitle = xstrdup((char *)aucBuffer + usOffset);
 	}
 	usOffset = usGetWord(2, aucBuffer);
-	if (aucBuffer[usOffset] != 0) {
+	if ((size_t)usOffset < tLen && aucBuffer[usOffset] != 0 &&
+	    memchr(aucBuffer + usOffset, 0, tLen - usOffset) != NULL) {
 		NO_DBG_MSG(aucBuffer + usOffset);
 		szAuthor = xstrdup((char *)aucBuffer + usOffset);
 	}
 	usOffset = usGetWord(12, aucBuffer);
-	if (aucBuffer[usOffset] != 0) {
+	if ((size_t)usOffset < tLen && aucBuffer[usOffset] != 0 &&
+	    memchr(aucBuffer + usOffset, 0, tLen - usOffset) != NULL) {
 		NO_DBG_STRN(aucBuffer + usOffset, 8);
 		tLastSaveDtm = tConvertDosDate((char *)aucBuffer + usOffset);
 	}
 	usOffset = usGetWord(14, aucBuffer);
-	if (aucBuffer[usOffset] != 0) {
+	if ((size_t)usOffset < tLen && aucBuffer[usOffset] != 0 &&
+	    memchr(aucBuffer + usOffset, 0, tLen - usOffset) != NULL) {
 		NO_DBG_STRN(aucBuffer + usOffset, 8);
 		tCreateDtm = tConvertDosDate((char *)aucBuffer + usOffset);
 	}
