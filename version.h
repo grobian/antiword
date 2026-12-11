@@ -18,7 +18,7 @@
 #define AUTHORSTRING	"(C) 1998-2005 Adri van Os"
 #endif /* __riscos */
 
-#define VERSIONSTRING	"0.37  (21 Oct 2005)"
+#define VERSIONSTRING	"0.38  (11 Dec 2026)"
 
 #if defined(__dos)
 #if defined(__DJGPP__)
