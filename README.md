@@ -8,7 +8,9 @@ several years, and to the best of my knowledge and search attempts no
 other location exists for the sources of antiword.
 
 In this repo, old versions -- as far as I could go back -- were
-imported, and then some patchs that exist for antiword were applied.
+imported, and then some patches that exist for antiword were applied.
+Currently it has fixes from various origins mostly to plug security
+problems and build changes.
 
 The last state of the original antiword website can be found via the
 wayback engine:
