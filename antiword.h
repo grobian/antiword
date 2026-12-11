@@ -192,46 +192,54 @@
 #define FONT_SANS_SERIF_BOLDITALIC	"Helvetica-BoldOblique"
 /* The name of the antiword directories and the font information file */
 #if defined(__dos)
-#define GLOBAL_ANTIWORD_DIR	"C:\\antiword"
-#define ANTIWORD_DIR		"antiword"
-#define FONTNAMES_FILE		"fontname.txt"
+#define DEF_GLOBAL_ANTIWORD_DIR	"C:\\antiword"
+#define DEF_ANTIWORD_DIR		"antiword"
+#define DEF_FONTNAMES_FILE		"fontname.txt"
 #elif defined(__amigaos)
-#define GLOBAL_ANTIWORD_DIR	"SYS:.antiword"
-#define ANTIWORD_DIR		".antiword"
-#define FONTNAMES_FILE		"fontnames"
+#define DEF_GLOBAL_ANTIWORD_DIR	"SYS:.antiword"
+#define DEF_ANTIWORD_DIR		".antiword"
+#define DEF_FONTNAMES_FILE		"fontnames"
 #elif defined(N_PLAT_NLM)
-#define GLOBAL_ANTIWORD_DIR	"SYS:/antiword"
-#define ANTIWORD_DIR		"antiword"
-#define FONTNAMES_FILE		"fontname.txt"
+#define DEF_GLOBAL_ANTIWORD_DIR	"SYS:/antiword"
+#define DEF_ANTIWORD_DIR		"antiword"
+#define DEF_FONTNAMES_FILE		"fontname.txt"
 #elif defined(__vms)
-#define GLOBAL_ANTIWORD_DIR	"/usr/share/antiword"
-#define ANTIWORD_DIR		"antiword"
-#define FONTNAMES_FILE		"fontnames"
+#define DEF_GLOBAL_ANTIWORD_DIR	"/usr/share/antiword"
+#define DEF_ANTIWORD_DIR		"antiword"
+#define DEF_FONTNAMES_FILE		"fontnames"
 #elif defined(__BEOS__)
-#define GLOBAL_ANTIWORD_DIR	"/boot/home/config/apps/antiword"
-#define ANTIWORD_DIR		"antiword"
-#define FONTNAMES_FILE		"fontnames"
+#define DEF_GLOBAL_ANTIWORD_DIR	"/boot/home/config/apps/antiword"
+#define DEF_ANTIWORD_DIR		"antiword"
+#define DEF_FONTNAMES_FILE		"fontnames"
 #elif defined(__CYGMING__)
-#define GLOBAL_ANTIWORD_DIR	"C:\\antiword"
-#define ANTIWORD_DIR		"antiword"
-#define FONTNAMES_FILE		"fontnames"
+#define DEF_GLOBAL_ANTIWORD_DIR	"C:\\antiword"
+#define DEF_ANTIWORD_DIR		"antiword"
+#define DEF_FONTNAMES_FILE		"fontnames"
 #elif defined(__Plan9__)
-#define GLOBAL_ANTIWORD_DIR	"/sys/lib/antiword"
-#define ANTIWORD_DIR		"lib/antiword"
-#define FONTNAMES_FILE		"fontnames"
+#define DEF_GLOBAL_ANTIWORD_DIR	"/sys/lib/antiword"
+#define DEF_ANTIWORD_DIR		"lib/antiword"
+#define DEF_FONTNAMES_FILE		"fontnames"
 #elif defined(__sun__) || defined(__APPLE__)
-#if !defined(GLOBAL_ANTIWORD_DIR)
-#define GLOBAL_ANTIWORD_DIR	"/usr/local/share/antiword"
-#endif
-#define ANTIWORD_DIR		".antiword"
-#define FONTNAMES_FILE		"fontnames"
+#define DEF_GLOBAL_ANTIWORD_DIR	"/usr/local/share/antiword"
+#define DEF_ANTIWORD_DIR		".antiword"
+#define DEF_FONTNAMES_FILE		"fontnames"
 #else	/* All others */
-#if !defined(GLOBAL_ANTIWORD_DIR)
-#define GLOBAL_ANTIWORD_DIR	"/usr/share/antiword"
-#endif
-#define ANTIWORD_DIR		".antiword"
-#define FONTNAMES_FILE		"fontnames"
+#define DEF_GLOBAL_ANTIWORD_DIR	"/usr/share/antiword"
+#define DEF_ANTIWORD_DIR		".antiword"
+#define DEF_FONTNAMES_FILE		"fontnames"
 #endif /* __dos */
+
+/* allow overrides via CPPFLAGS, use defaults when unset */
+#if !defined(GLOBAL_ANTIWORD_DIR)
+# define GLOBAL_ANTIWORD_DIR DEF_GLOBAL_ANTIWORD_DIR
+#endif
+#if !defined(ANTIWORD_DIR)
+# define ANTIWORD_DIR DEF_ANTIWORD_DIR
+#endif
+#if !defined(FONTNAMES_FILE)
+# define FONTNAMES_FILE DEF_FONTNAMES_FILE
+#endif
+
 /* The names of grouped mapping files */
 	/* ASCII */
 #define MAPPING_FILE_CP437	"cp437.txt"
