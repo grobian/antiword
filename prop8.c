@@ -796,8 +796,13 @@ vGet8LstInfo(FILE *pFile, const pps_info_type *pPPS,
 	}
 	NO_DBG_PRINT_BLOCK(aucLstfInfo, tLstfInfoLen);
 
+	if (tLstfInfoLen < 2) {
+		DBG_DEC(tLstfInfoLen);
+		aucLstfInfo = xfree(aucLstfInfo);
+		return;
+	}
 	tLstfRecords = (size_t)usGetWord(0, aucLstfInfo);
-	if (2 + tLstfRecords * 28 < tLstfInfoLen) {
+	if (2 + tLstfRecords * 28 != tLstfInfoLen) {
 		DBG_DEC(2 + tLstfRecords * 28);
 		DBG_DEC(tLstfInfoLen);
 		aucLstfInfo = xfree(aucLstfInfo);
