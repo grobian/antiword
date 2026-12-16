@@ -13,11 +13,18 @@
 
 /*
  * iGet6InfoLength - the length of the information for Word 6/7 files
+ *
+ * iGet6InfoLength returns 0 when the information does not fit in the
+ * iBytesLeft bytes that are available from iByteNbr onwards.
  */
 static int
-iGet6InfoLength(int iByteNbr, const UCHAR *aucGrpprl)
+iGet6InfoLength(int iByteNbr, const UCHAR *aucGrpprl, int iBytesLeft)
 {
-	int	iTmp, iDel, iAdd;
+	int	iTmp, iDel, iAdd, iInfoLen;
+
+	if (iBytesLeft < 1) {
+		return 0;
+	}
 
 	switch (ucGetByte(iByteNbr, aucGrpprl)) {
 	case   2: case  16: case  17: case  18: case  19: case  21: case  22:
@@ -31,30 +38,51 @@ iGet6InfoLength(int iByteNbr, const UCHAR *aucGrpprl)
 	case 161: case 164: case 165: case 166: case 167: case 168: case 169:
 	case 170: case 171: case 182: case 183: case 184: case 189: case 195:
 	case 197: case 198:
-		return 1 + 2;
+		iInfoLen = 1 + 2;
+		break;
 	case   3: case  12: case  15: case  81: case 103: case 108: case 188:
 	case 190: case 191:
-		return 2 + (int)ucGetByte(iByteNbr + 1, aucGrpprl);
+		if (iBytesLeft < 2) {
+			return 0;
+		}
+		iInfoLen = 2 + (int)ucGetByte(iByteNbr + 1, aucGrpprl);
+		break;
 	case  20: case  70: case  74: case 192: case 194: case 196: case 200:
-		return 1 + 4;
+		iInfoLen = 1 + 4;
+		break;
 	case  23:
+		if (iBytesLeft < 2) {
+			return 0;
+		}
 		iTmp = (int)ucGetByte(iByteNbr + 1, aucGrpprl);
 		if (iTmp == 255) {
+			if (iBytesLeft < 3) {
+				return 0;
+			}
 			iDel = (int)ucGetByte(iByteNbr + 2, aucGrpprl);
+			if (iBytesLeft < 4 + iDel * 4) {
+				return 0;
+			}
 			iAdd = (int)ucGetByte(
 					iByteNbr + 3 + iDel * 4, aucGrpprl);
 			iTmp = 2 + iDel * 4 + iAdd * 3;
 		}
-		return 2 + iTmp;
+		iInfoLen = 2 + iTmp;
+		break;
 	case  68: case 193: case 199:
-		return 1 + 5;
+		iInfoLen = 1 + 5;
+		break;
 	case  73: case  95: case 136: case 137:
-		return 1 + 3;
+		iInfoLen = 1 + 3;
+		break;
 	case 120: case 187:
-		return 1 + 12;
+		iInfoLen = 1 + 12;
+		break;
 	default:
-		return 1 + 1;
+		iInfoLen = 1 + 1;
+		break;
 	}
+	return iInfoLen <= iBytesLeft ? iInfoLen : 0;
 } /* end of iGet6InfoLength */
 
 /*
@@ -117,11 +145,19 @@ vGet6SectionInfo(const UCHAR *aucGrpprl, size_t tBytes,
 
 	iFodoOff = 0;
 	while (tBytes >= (size_t)iFodoOff + 1) {
-		iInfoLen = 0;
+		iInfoLen = iGet6InfoLength(iFodoOff, aucGrpprl,
+						(int)tBytes - iFodoOff);
+		if (iInfoLen <= 0) {
+			break;
+		}
 		switch (ucGetByte(iFodoOff, aucGrpprl)) {
 		case 133:	/* olstAnm */
 			iSize = (int)ucGetByte(iFodoOff + 1, aucGrpprl);
 			DBG_DEC_C(iSize != 212, iSize);
+			if (tBytes < (size_t)iFodoOff + 2 + (size_t)iSize) {
+				DBG_DEC(iSize);
+				break;
+			}
 			for (uiIndex = 0, iTmp = iFodoOff + 2;
 			     uiIndex < 9 && iTmp < iFodoOff + 2 + iSize - 15;
 			     uiIndex++, iTmp += 16) {
@@ -157,10 +193,6 @@ vGet6SectionInfo(const UCHAR *aucGrpprl, size_t tBytes,
 			break;
 		default:
 			break;
-		}
-		if (iInfoLen <= 0) {
-			iInfoLen = iGet6InfoLength(iFodoOff, aucGrpprl);
-			fail(iInfoLen <= 0);
 		}
 		iFodoOff += iInfoLen;
 	}
@@ -331,7 +363,11 @@ eGet6RowInfo(int iFodo,
 	bFound25_1 = FALSE;
 	bFound190 = FALSE;
 	while (iBytes >= iFodoOff + 1) {
-		iInfoLen = 0;
+		iInfoLen = iGet6InfoLength(iFodo + iFodoOff, aucGrpprl,
+						iBytes - iFodoOff);
+		if (iInfoLen <= 0) {
+			break;
+		}
 		switch (ucGetByte(iFodo + iFodoOff, aucGrpprl)) {
 		case  24:	/* fInTable */
 			if (odd(ucGetByte(iFodo + iFodoOff + 1, aucGrpprl))) {
@@ -389,12 +425,20 @@ eGet6RowInfo(int iFodo,
 			break;
 		case 188:	/* cDefTable10 */
 			DBG_MSG("188: sprmTDefTable10");
+			if (iInfoLen < 3) {
+				break;
+			}
 			iSize = (int)usGetWord(iFodo + iFodoOff + 1, aucGrpprl);
 			DBG_DEC(iSize);
 			break;
 		case 190:	/* cDefTable */
+			if (iBytes < iFodoOff + 7) {
+				DBG_DEC(iFodoOff);
+				iInfoLen = 1;
+				break;
+			}
 			iSize = (int)usGetWord(iFodo + iFodoOff + 1, aucGrpprl);
-			if (iSize < 6 || iBytes < iFodoOff + 7) {
+			if (iSize < 6) {
 				DBG_DEC(iSize);
 				DBG_DEC(iFodoOff);
 				iInfoLen = 1;
@@ -402,7 +446,7 @@ eGet6RowInfo(int iFodo,
 			}
 			iCol = (int)ucGetByte(iFodo + iFodoOff + 3, aucGrpprl);
 			if (iCol < 1 ||
-			    iBytes < iFodoOff + 3 + (iCol + 1) * 2) {
+			    iBytes < iFodoOff + 4 + (iCol + 1) * 2) {
 				DBG_DEC(iCol);
 				DBG_DEC(iFodoOff);
 				iInfoLen = 1;
@@ -428,11 +472,6 @@ eGet6RowInfo(int iFodo,
 			break;
 		default:
 			break;
-		}
-		if (iInfoLen <= 0) {
-			iInfoLen =
-				iGet6InfoLength(iFodo + iFodoOff, aucGrpprl);
-			fail(iInfoLen <= 0);
 		}
 		iFodoOff += iInfoLen;
 	}
@@ -471,7 +510,11 @@ vGet6StyleInfo(int iFodo,
 
 	iFodoOff = 0;
 	while (iBytes >= iFodoOff + 1) {
-		iInfoLen = 0;
+		iInfoLen = iGet6InfoLength(iFodo + iFodoOff, aucGrpprl,
+						iBytes - iFodoOff);
+		if (iInfoLen <= 0) {
+			break;
+		}
 		switch (ucGetByte(iFodo + iFodoOff, aucGrpprl)) {
 		case   2:	/* istd */
 			sTmp = (short)ucGetByte(
@@ -573,11 +616,6 @@ vGet6StyleInfo(int iFodo,
 		default:
 			break;
 		}
-		if (iInfoLen <= 0) {
-			iInfoLen =
-				iGet6InfoLength(iFodo + iFodoOff, aucGrpprl);
-			fail(iInfoLen <= 0);
-		}
 		iFodoOff += iInfoLen;
 	}
 } /* end of vGet6StyleInfo */
@@ -598,7 +636,7 @@ vGet6PapInfo(FILE *pFile, ULONG ulStartBlock,
 	ULONG	ulBeginParfInfo;
 	size_t	tParfInfoLen, tParfPageNum, tOffset, tSize, tLenOld, tLen;
 	size_t	tIndex, tIndex2, tRun;
-	int	iFodo, iLen;
+	int	iFodo, iLen, iGrpprlLen;
 	row_info_enum	eRowInfo;
 	USHORT	usParfFirstPage, usCount, usIstd;
 	UCHAR	aucFpage[BIG_BLOCK_SIZE];
@@ -666,6 +704,14 @@ vGet6PapInfo(FILE *pFile, ULONG ulStartBlock,
 		}
 		tRun = (size_t)ucGetByte(0x1ff, aucFpage);
 		NO_DBG_DEC(tRun);
+		if ((tRun + 1) * 4 + tRun * 7 > BIG_BLOCK_SIZE - 1) {
+			/*
+			 * A corrupt run count would make the reads below
+			 * go past the end of aucFpage.
+			 */
+			DBG_DEC(tRun);
+			continue;
+		}
 		for (tIndex2 = 0; tIndex2 < tRun; tIndex2++) {
 			NO_DBG_HEX(ulGetLong(tIndex2 * 4, aucFpage));
 			iFodo = 2 * (int)ucGetByte(
@@ -675,10 +721,20 @@ vGet6PapInfo(FILE *pFile, ULONG ulStartBlock,
 			}
 
 			iLen = 2 * (int)ucGetByte(iFodo, aucFpage);
+			if (iFodo + 1 + iLen > BIG_BLOCK_SIZE) {
+				/*
+				 * A corrupt offset or length would make the
+				 * reads below go past the end of aucFpage.
+				 */
+				DBG_DEC(iFodo);
+				DBG_DEC(iLen);
+				continue;
+			}
+			iGrpprlLen = iLen < 2 ? 0 : iLen - 2;
 
 			usIstd = (USHORT)ucGetByte(iFodo + 1, aucFpage);
 			vFillStyleFromStylesheet(usIstd, &tStyle);
-			vGet6StyleInfo(iFodo, aucFpage + 3, iLen - 3, &tStyle);
+			vGet6StyleInfo(iFodo, aucFpage + 3, iGrpprlLen, &tStyle);
 			ulCharPos = ulGetLong(tIndex2 * 4, aucFpage);
 			NO_DBG_HEX(ulCharPos);
 			tStyle.ulFileOffset = ulCharPos2FileOffsetX(
@@ -686,7 +742,7 @@ vGet6PapInfo(FILE *pFile, ULONG ulStartBlock,
 			vAdd2StyleInfoList(&tStyle);
 
 			eRowInfo = eGet6RowInfo(iFodo,
-					aucFpage + 3, iLen - 3, &tRow);
+					aucFpage + 3, iGrpprlLen, &tRow);
 			switch(eRowInfo) {
 			case found_a_cell:
 				if (ulCharPosFirst != CP_INVALID) {
@@ -745,6 +801,11 @@ vGet6FontInfo(int iFodo, USHORT usIstd,
 
 	iFodoOff = 0;
 	while (iBytes >= iFodoOff + 1) {
+		iInfoLen = iGet6InfoLength(iFodo + iFodoOff, aucGrpprl,
+						iBytes - iFodoOff);
+		if (iInfoLen <= 0) {
+			break;
+		}
 		switch (ucGetByte(iFodo + iFodoOff, aucGrpprl)) {
 		case  65:	/* fRMarkDel */
 			ucTmp = ucGetByte(iFodo + iFodoOff + 1, aucGrpprl);
@@ -967,8 +1028,6 @@ vGet6FontInfo(int iFodo, USHORT usIstd,
 		default:
 			break;
 		}
-		iInfoLen = iGet6InfoLength(iFodo + iFodoOff, aucGrpprl);
-		fail(iInfoLen <= 0);
 		iFodoOff += iInfoLen;
 	}
 } /* end of vGet6FontInfo */
@@ -993,6 +1052,11 @@ bGet6PicInfo(int iFodo,
 	iFodoOff = 0;
 	bFound = FALSE;
 	while (iBytes >= iFodoOff + 1) {
+		iInfoLen = iGet6InfoLength(iFodo + iFodoOff, aucGrpprl,
+						iBytes - iFodoOff);
+		if (iInfoLen <= 0) {
+			break;
+		}
 		switch (ucGetByte(iFodo + iFodoOff, aucGrpprl)) {
 		case  68:	/* fcPic */
 			pPicture->ulPictureOffset = ulGetLong(
@@ -1020,8 +1084,6 @@ bGet6PicInfo(int iFodo,
 		default:
 			break;
 		}
-		iInfoLen = iGet6InfoLength(iFodo + iFodoOff, aucGrpprl);
-		fail(iInfoLen <= 0);
 		iFodoOff += iInfoLen;
 	}
 	return bFound;
@@ -1105,6 +1167,14 @@ vGet6ChrInfo(FILE *pFile, ULONG ulStartBlock,
 		}
 		tRun = (size_t)ucGetByte(0x1ff, aucFpage);
 		NO_DBG_DEC(tRun);
+		if ((tRun + 1) * 4 + tRun > BIG_BLOCK_SIZE - 1) {
+			/*
+			 * A corrupt run count would make the reads below
+			 * go past the end of aucFpage.
+			 */
+			DBG_DEC(tRun);
+			continue;
+		}
 		for (tIndex2 = 0; tIndex2 < tRun; tIndex2++) {
 		  	ulCharPos = ulGetLong(tIndex2 * 4, aucFpage);
 			ulFileOffset = ulCharPos2FileOffset(ulCharPos);
@@ -1112,12 +1182,22 @@ vGet6ChrInfo(FILE *pFile, ULONG ulStartBlock,
 				(tRun + 1) * 4 + tIndex2, aucFpage);
 
 			iLen = (int)ucGetByte(iFodo, aucFpage);
+			if (iFodo + 1 + iLen > BIG_BLOCK_SIZE) {
+				/*
+				 * A corrupt offset or length would make the
+				 * property parsers read past the end of
+				 * aucFpage. Use the stylesheet font instead.
+				 */
+				DBG_DEC(iFodo);
+				DBG_DEC(iLen);
+				iFodo = 0;
+			}
 
 			usIstd = usGetIstd(ulFileOffset);
 			vFillFontFromStylesheet(usIstd, &tFont);
 			if (iFodo != 0) {
 				vGet6FontInfo(iFodo, usIstd,
-					aucFpage + 1, iLen - 1, &tFont);
+					aucFpage + 1, iLen, &tFont);
 			}
 			tFont.ulFileOffset = ulFileOffset;
 			vAdd2FontInfoList(&tFont);
@@ -1128,7 +1208,7 @@ vGet6ChrInfo(FILE *pFile, ULONG ulStartBlock,
 
 			(void)memset(&tPicture, 0, sizeof(tPicture));
 			if (bGet6PicInfo(iFodo, aucFpage + 1,
-						iLen - 1, &tPicture)) {
+						iLen, &tPicture)) {
 				tPicture.ulFileOffset = ulFileOffset;
 				tPicture.ulFileOffsetPicture =
 					ulDataPos2FileOffset(
