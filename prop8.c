@@ -20,38 +20,61 @@
 
 /*
  * iGet8InfoLength - the length of the information for Word 8/9/10/11 files
+ *
+ * iGet8InfoLength returns 0 when the information does not fit in the
+ * iBytesLeft bytes that are available from iByteNbr onwards.
  */
 static int
-iGet8InfoLength(int iByteNbr, const UCHAR *aucGrpprl)
+iGet8InfoLength(int iByteNbr, const UCHAR *aucGrpprl, int iBytesLeft)
 {
-	int	iTmp, iDel, iAdd;
+	int	iTmp, iDel, iAdd, iInfoLen;
 	USHORT	usOpCode;
+
+	if (iBytesLeft < 2) {
+		return 0;
+	}
 
 	usOpCode = usGetWord(iByteNbr, aucGrpprl);
 
 	switch (usOpCode & 0xe000) {
 	case 0x0000: case 0x2000:
-		return 3;
+		iInfoLen = 3;
+		break;
 	case 0x4000: case 0x8000: case 0xa000:
-		return 4;
+		iInfoLen = 4;
+		break;
 	case 0xe000:
-		return 5;
+		iInfoLen = 5;
+		break;
 	case 0x6000:
-		return 6;
+		iInfoLen = 6;
+		break;
 	case 0xc000:
+		if (iBytesLeft < 3) {
+			return 0;
+		}
 		iTmp = (int)ucGetByte(iByteNbr + 2, aucGrpprl);
 		if (usOpCode == 0xc615 && iTmp == 255) {
+			if (iBytesLeft < 4) {
+				return 0;
+			}
 			iDel = (int)ucGetByte(iByteNbr + 3, aucGrpprl);
+			if (iBytesLeft < 5 + iDel * 4) {
+				return 0;
+			}
 			iAdd = (int)ucGetByte(
 					iByteNbr + 4 + iDel * 4, aucGrpprl);
 			iTmp = 2 + iDel * 4 + iAdd * 3;
 		}
-		return 3 + iTmp;
+		iInfoLen = 3 + iTmp;
+		break;
 	default:
 		DBG_HEX(usOpCode);
 		DBG_FIXME();
-		return 1;
+		iInfoLen = 1;
+		break;
 	}
+	return iInfoLen <= iBytesLeft ? iInfoLen : 0;
 } /* end of iGet8InfoLength */
 
 /*
@@ -164,7 +187,11 @@ vGet8SectionInfo(const UCHAR *aucGrpprl, size_t tBytes,
 
 	iFodoOff = 0;
 	while (tBytes >= (size_t)iFodoOff + 2) {
-		iInfoLen = 0;
+		iInfoLen = iGet8InfoLength(iFodoOff, aucGrpprl,
+						(int)tBytes - iFodoOff);
+		if (iInfoLen <= 0) {
+			break;
+		}
 		switch (usGetWord(iFodoOff, aucGrpprl)) {
 		case 0x3009:	/* bkc */
 			ucTmp = ucGetByte(iFodoOff + 2, aucGrpprl);
@@ -204,10 +231,6 @@ vGet8SectionInfo(const UCHAR *aucGrpprl, size_t tBytes,
 			break;
 		default:
 			break;
-		}
-		if (iInfoLen <= 0) {
-			iInfoLen = iGet8InfoLength(iFodoOff, aucGrpprl);
-			fail(iInfoLen <= 0);
 		}
 		iFodoOff += iInfoLen;
 	}
@@ -386,7 +409,11 @@ eGet8RowInfo(int iFodo,
 	bFound244c_1 = FALSE;
 	bFoundd608 = FALSE;
 	while (iBytes >= iFodoOff + 2) {
-		iInfoLen = 0;
+		iInfoLen = iGet8InfoLength(iFodo + iFodoOff, aucGrpprl,
+						iBytes - iFodoOff);
+		if (iInfoLen <= 0) {
+			break;
+		}
 		switch (usGetWord(iFodo + iFodoOff, aucGrpprl)) {
 		case 0x2416:	/* fInTable */
 			if (odd(ucGetByte(iFodo + iFodoOff + 2, aucGrpprl))) {
@@ -458,12 +485,20 @@ eGet8RowInfo(int iFodo,
 			break;
 		case 0xd606:	/* cDefTable10 */
 			DBG_MSG("0xd606: sprmTDefTable10");
+			if (iInfoLen < 4) {
+				break;
+			}
 			iSize = (int)usGetWord(iFodo + iFodoOff + 2, aucGrpprl);
 			DBG_DEC(iSize);
 			break;
 		case 0xd608:	/* cDefTable */
+			if (iBytes < iFodoOff + 8) {
+				DBG_DEC(iFodoOff);
+				iInfoLen = 2;
+				break;
+			}
 			iSize = (int)usGetWord(iFodo + iFodoOff + 2, aucGrpprl);
-			if (iSize < 6 || iBytes < iFodoOff + 8) {
+			if (iSize < 6) {
 				DBG_DEC(iSize);
 				DBG_DEC(iFodoOff);
 				iInfoLen = 2;
@@ -471,7 +506,7 @@ eGet8RowInfo(int iFodo,
 			}
 			iCol = (int)ucGetByte(iFodo + iFodoOff + 4, aucGrpprl);
 			if (iCol < 1 ||
-			    iBytes < iFodoOff + 4 + (iCol + 1) * 2) {
+			    iBytes < iFodoOff + 5 + (iCol + 1) * 2) {
 				DBG_DEC(iCol);
 				DBG_DEC(iFodoOff);
 				iInfoLen = 2;
@@ -497,11 +532,6 @@ eGet8RowInfo(int iFodo,
 			break;
 		default:
 			break;
-		}
-		if (iInfoLen <= 0) {
-			iInfoLen =
-				iGet8InfoLength(iFodo + iFodoOff, aucGrpprl);
-			fail(iInfoLen <= 0);
 		}
 		iFodoOff += iInfoLen;
 	}
@@ -545,7 +575,11 @@ vGet8StyleInfo(int iFodo,
 
 	iFodoOff = 0;
 	while (iBytes >= iFodoOff + 2) {
-		iInfoLen = 0;
+		iInfoLen = iGet8InfoLength(iFodo + iFodoOff, aucGrpprl,
+						iBytes - iFodoOff);
+		if (iInfoLen <= 0) {
+			break;
+		}
 		usOpCode = usGetWord(iFodo + iFodoOff, aucGrpprl);
 		switch (usOpCode) {
 		case 0x2403:	/* jc */
@@ -653,11 +687,6 @@ vGet8StyleInfo(int iFodo,
 			NO_DBG_HEX(usOpCode);
 			break;
 		}
-		if (iInfoLen <= 0) {
-			iInfoLen =
-				iGet8InfoLength(iFodo + iFodoOff, aucGrpprl);
-			fail(iInfoLen <= 0);
-		}
 		iFodoOff += iInfoLen;
 	}
 
@@ -697,6 +726,11 @@ sGetLeftIndent(const UCHAR *aucGrpprl, size_t tBytes)
 
 	iOffset = 0;
 	while (tBytes >= (size_t)iOffset + 4) {
+		iInfoLen = iGet8InfoLength(iOffset, aucGrpprl,
+						(int)tBytes - iOffset);
+		if (iInfoLen <= 0) {
+			break;
+		}
 		usOpCode = usGetWord(iOffset, aucGrpprl);
 		if (usOpCode == 0x840f) {	/* dxaLeft */
 			usTmp = usGetWord(iOffset + 2, aucGrpprl);
@@ -705,8 +739,6 @@ sGetLeftIndent(const UCHAR *aucGrpprl, size_t tBytes)
 				return (short)usTmp;
 			}
 		}
-		iInfoLen = iGet8InfoLength(iOffset, aucGrpprl);
-		fail(iInfoLen <= 0);
 		iOffset += iInfoLen;
 	}
 	return 0;
@@ -950,7 +982,7 @@ vGet8PapInfo(FILE *pFile, const pps_info_type *pPPS,
 	ULONG	ulCharPos, ulCharPosFirst, ulCharPosLast;
 	ULONG	ulBeginParfInfo;
 	size_t	tParfInfoLen, tOffset, tLen;
-	int	iIndex, iIndex2, iRun, iFodo, iLen;
+	int	iIndex, iIndex2, iRun, iFodo, iLen, iGrpprlLen;
 	row_info_enum	eRowInfo;
 	USHORT	usIstd;
 	UCHAR	aucFpage[BIG_BLOCK_SIZE];
@@ -1001,6 +1033,14 @@ vGet8PapInfo(FILE *pFile, const pps_info_type *pPPS,
 		NO_DBG_PRINT_BLOCK(aucFpage, BIG_BLOCK_SIZE);
 		iRun = (int)ucGetByte(0x1ff, aucFpage);
 		NO_DBG_DEC(iRun);
+		if ((iRun + 1) * 4 + iRun * 13 > BIG_BLOCK_SIZE - 1) {
+			/*
+			 * A corrupt run count would make the reads below
+			 * go past the end of aucFpage.
+			 */
+			DBG_DEC(iRun);
+			continue;
+		}
 		for (iIndex2 = 0; iIndex2 < iRun; iIndex2++) {
 			NO_DBG_HEX(ulGetLong(iIndex2 * 4, aucFpage));
 			iFodo = 2 * (int)ucGetByte(
@@ -1013,11 +1053,26 @@ vGet8PapInfo(FILE *pFile, const pps_info_type *pPPS,
 			if (iLen == 0) {
 				iFodo++;
 				iLen = 2 * (int)ucGetByte(iFodo, aucFpage);
+				iGrpprlLen = iLen - 2;
+			} else {
+				iGrpprlLen = iLen - 3;
+			}
+			if (iGrpprlLen < 0) {
+				iGrpprlLen = 0;
+			}
+			if (iFodo + 3 + iGrpprlLen > BIG_BLOCK_SIZE) {
+				/*
+				 * A corrupt offset or length would make the
+				 * reads below go past the end of aucFpage.
+				 */
+				DBG_DEC(iFodo);
+				DBG_DEC(iLen);
+				continue;
 			}
 
 			usIstd = usGetWord(iFodo + 1, aucFpage);
 			vFillStyleFromStylesheet(usIstd, &tStyle);
-			vGet8StyleInfo(iFodo, aucFpage + 3, iLen - 3, &tStyle);
+			vGet8StyleInfo(iFodo, aucFpage + 3, iGrpprlLen, &tStyle);
 			ulCharPos = ulGetLong(iIndex2 * 4, aucFpage);
 			NO_DBG_HEX(ulCharPos);
 			tStyle.ulFileOffset = ulCharPos2FileOffsetX(
@@ -1025,7 +1080,7 @@ vGet8PapInfo(FILE *pFile, const pps_info_type *pPPS,
 			vAdd2StyleInfoList(&tStyle);
 
 			eRowInfo = eGet8RowInfo(iFodo,
-					aucFpage + 3, iLen - 3, &tRow);
+					aucFpage + 3, iGrpprlLen, &tRow);
 			switch (eRowInfo) {
 			case found_a_cell:
 				if (ulCharPosFirst != CP_INVALID) {
@@ -1086,6 +1141,11 @@ vGet8FontInfo(int iFodo, USHORT usIstd,
 
 	iFodoOff = 0;
 	while (iBytes >= iFodoOff + 2) {
+		iInfoLen = iGet8InfoLength(iFodo + iFodoOff, aucGrpprl,
+						iBytes - iFodoOff);
+		if (iInfoLen <= 0) {
+			break;
+		}
 		switch (usGetWord(iFodo + iFodoOff, aucGrpprl)) {
 		case 0x0800:	/* fRMarkDel */
 			ucTmp = ucGetByte(iFodo + iFodoOff + 2, aucGrpprl);
@@ -1284,6 +1344,9 @@ vGet8FontInfo(int iFodo, USHORT usIstd,
 			DBG_MSG("0xca47: sprmCMajority");
 			break;
 		case 0xca4a:	/* cHpsInc1 */
+			if (iInfoLen < 4) {
+				break;
+			}
 			usTmp = usGetWord(iFodo + iFodoOff + 2, aucGrpprl);
 			lTmp = (long)pFont->usFontSize + (long)usTmp;
 			if (lTmp < 8) {
@@ -1309,8 +1372,6 @@ vGet8FontInfo(int iFodo, USHORT usIstd,
 		default:
 			break;
 		}
-		iInfoLen = iGet8InfoLength(iFodo + iFodoOff, aucGrpprl);
-		fail(iInfoLen <= 0);
 		iFodoOff += iInfoLen;
 	}
 
@@ -1364,6 +1425,11 @@ bGet8PicInfo(int iFodo,
 	iFodoOff = 0;
 	bFound = FALSE;
 	while (iBytes >= iFodoOff + 2) {
+		iInfoLen = iGet8InfoLength(iFodo + iFodoOff, aucGrpprl,
+						iBytes - iFodoOff);
+		if (iInfoLen <= 0) {
+			break;
+		}
 		switch (usGetWord(iFodo + iFodoOff, aucGrpprl)) {
 #if 0
 		case 0x0806:	/* fData */
@@ -1395,8 +1461,6 @@ bGet8PicInfo(int iFodo,
 		default:
 			break;
 		}
-		iInfoLen = iGet8InfoLength(iFodo + iFodoOff, aucGrpprl);
-		fail(iInfoLen <= 0);
 		iFodoOff += iInfoLen;
 	}
 	return bFound;
@@ -1465,6 +1529,14 @@ vGet8ChrInfo(FILE *pFile, const pps_info_type *pPPS,
 		NO_DBG_PRINT_BLOCK(aucFpage, BIG_BLOCK_SIZE);
 		iRun = (int)ucGetByte(0x1ff, aucFpage);
 		NO_DBG_DEC(iRun);
+		if ((iRun + 1) * 4 + iRun > BIG_BLOCK_SIZE - 1) {
+			/*
+			 * A corrupt run count would make the reads below
+			 * go past the end of aucFpage.
+			 */
+			DBG_DEC(iRun);
+			continue;
+		}
 		for (iIndex2 = 0; iIndex2 < iRun; iIndex2++) {
 			ulCharPos = ulGetLong(iIndex2 * 4, aucFpage);
 			ulFileOffset = ulCharPos2FileOffset(ulCharPos);
@@ -1472,12 +1544,22 @@ vGet8ChrInfo(FILE *pFile, const pps_info_type *pPPS,
 				(iRun + 1) * 4 + iIndex2, aucFpage);
 
 			iLen = (int)ucGetByte(iFodo, aucFpage);
+			if (iFodo + 1 + iLen > BIG_BLOCK_SIZE) {
+				/*
+				 * A corrupt offset or length would make the
+				 * property parsers read past the end of
+				 * aucFpage. Use the stylesheet font instead.
+				 */
+				DBG_DEC(iFodo);
+				DBG_DEC(iLen);
+				iFodo = 0;
+			}
 
 			usIstd = usGetIstd(ulFileOffset);
 			vFillFontFromStylesheet(usIstd, &tFont);
 			if (iFodo != 0) {
 				vGet8FontInfo(iFodo, usIstd,
-					aucFpage + 1, iLen - 1, &tFont);
+					aucFpage + 1, iLen, &tFont);
 			}
 			tFont.ulFileOffset = ulFileOffset;
 			vAdd2FontInfoList(&tFont);
@@ -1488,7 +1570,7 @@ vGet8ChrInfo(FILE *pFile, const pps_info_type *pPPS,
 
 			(void)memset(&tPicture, 0, sizeof(tPicture));
 			if (bGet8PicInfo(iFodo, aucFpage + 1,
-						iLen - 1, &tPicture)) {
+						iLen, &tPicture)) {
 				tPicture.ulFileOffset = ulFileOffset;
 				tPicture.ulFileOffsetPicture =
 					ulDataPos2FileOffset(
